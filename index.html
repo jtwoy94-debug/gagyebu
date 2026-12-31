@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>가계부</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p id="notice" role="alert" hidden></p>
+
+<main id="home">
+  <header>
+    <button id="prev" aria-label="이전 달">‹</button>
+    <h1 id="month"></h1>
+    <button id="next" aria-label="다음 달">›</button>
+  </header>
+  <div class="totals">
+    <button data-kind="sales"><span>매출</span><b data-total="sales"></b></button>
+    <button data-kind="biz"><span>− 사업비</span><b data-total="biz"></b></button>
+    <div class="sum"><span>= 순수익</span><b data-total="profit"></b></div>
+    <button data-kind="living"><span>− 생활비</span><b data-total="living"></b></button>
+    <button data-kind="saving"><span>− 저축</span><b data-total="saving"></b></button>
+    <div class="sum"><span>= 남은 돈</span><b data-total="left"></b></div>
+  </div>
+  <button id="add" class="primary">+ 입력</button>
+  <nav>
+    <button id="show-repeats">반복 내역</button>
+    <button id="export">내보내기</button>
+    <label class="file">불러오기<input id="import" type="file" accept=".json,application/json"></label>
+  </nav>
+</main>
+
+<form id="form" hidden novalidate>
+  <header><button type="button" class="back">‹ 뒤로</button><h1 id="form-title"></h1></header>
+  <label>날짜<input id="f-date" type="date" required></label>
+  <label>금액<input id="f-amount" inputmode="numeric" autocomplete="off"></label>
+  <label>분류<select id="f-category"></select></label>
+  <label>구분<select id="f-kind"></select></label>
+  <label>내용<input id="f-memo" autocomplete="off"></label>
+  <label>결제수단<select id="f-pay"><option>현금</option><option>은행</option><option>카드</option><option>사업자카드</option></select></label>
+  <label class="check" id="repeat-row"><input id="f-repeat" type="checkbox"> 매월 반복</label>
+  <button class="primary">저장</button>
+  <button type="button" id="f-delete" class="danger">삭제</button>
+</form>
+
+<section id="list" hidden>
+  <header><button class="back">‹ 뒤로</button><h1 id="list-title"></h1></header>
+  <p class="big" id="list-total"></p>
+  <ul id="by-category"></ul>
+  <ul id="records"></ul>
+</section>
+
+<section id="repeats" hidden>
+  <header><button class="back">‹ 뒤로</button><h1>매월 반복</h1></header>
+  <p>구분이 맞는지 확인하세요.</p>
+  <ul id="repeat-list"></ul>
+</section>
+
+<script src="core.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
