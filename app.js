@@ -9,6 +9,8 @@ let data = emptyData();
 let broken = false; // 저장된 데이터를 못 읽었으면 덮어쓰지 않는다
 let openedOn = today();
 let month = openedOn.slice(0, 7);
+let tab = 'calendar'; // 첫 화면: 달력(calendar) 또는 요약(summary)
+let picked = null; // 달력에서 누른 날짜
 let editing = null;
 let listKind = null;
 let pay = ''; // 직접 고른 결제수단. 구분을 오가도 기억한다
@@ -40,8 +42,8 @@ function show(id) {
 
 function notice() {
   const old = !data.lastBackup || Date.now() - new Date(data.lastBackup) > 30 * 86400000;
-  const text = broken ? '저장된 데이터를 읽지 못했습니다. 백업파일을 불러오세요.'
-    : data.records.length && old ? '백업한 지 30일이 지났거나 백업한 적이 없습니다. 내보내기를 누르세요.' : '';
+  const text = broken ? '저장된 데이터를 읽지 못했습니다. 요약에서 백업파일을 불러오세요.'
+    : data.records.length && old ? '백업한 지 30일이 지났거나 백업한 적이 없습니다. 요약에서 내보내기를 누르세요.' : '';
   $('#notice').textContent = text;
   $('#notice').hidden = !text;
 }
@@ -51,8 +53,59 @@ function home() {
   $('#month').textContent = `${y}년 ${m}월`;
   const totals = summarize(data.records, month);
   for (const [k, v] of Object.entries(totals)) $(`[data-total="${k}"]`).textContent = won(v);
+  for (const t of ['calendar', 'summary']) {
+    $('#' + t).hidden = t !== tab;
+    $('#tab-' + t).ariaPressed = t === tab;
+  }
+  drawCalendar();
   notice();
   show('home');
+}
+
+// 누른 날짜. 이번 달을 보고 있으면 처음에는 오늘이다
+function selectedDay() {
+  if (picked?.startsWith(month)) return picked;
+  return today().startsWith(month) ? today() : null;
+}
+
+function drawCalendar() {
+  const rows = data.records.filter((r) => r.date.startsWith(month));
+  const sums = (prefix) => {
+    const t = summarize(rows, prefix);
+    return { sales: t.sales, spent: t.biz + t.living, saving: t.saving, left: t.left };
+  };
+  for (const [k, v] of Object.entries(sums(month))) $('#cal-' + k).textContent = won(v);
+  const [y, m] = month.split('-').map(Number);
+  const lead = new Date(y, m - 1, 1).getDay();
+  const count = new Date(y, m, 0).getDate();
+  const day = selectedDay();
+  $('#days').replaceChildren(...Array.from({ length: Math.ceil((lead + count) / 7) * 7 }, (_, i) => {
+    const d = new Date(y, m - 1, 1 - lead + i);
+    if (d.getMonth() !== m - 1) return el('div', d.getDate());
+    const date = `${month}-${pad(d.getDate())}`;
+    const t = sums(date);
+    const names = { sales: '매출', spent: '지출', saving: '저축', left: '남은 돈' };
+    const shown = Object.keys(names).filter((k) => (k === 'left' ? t.sales : t[k]));
+    const button = el('button', undefined, {
+      type: 'button',
+      ariaPressed: date === day,
+      ariaLabel: [`${m}월 ${d.getDate()}일`, ...shown.map((k) => `${names[k]} ${won(t[k])}`)].join(', '),
+      onclick: () => { picked = date; drawCalendar(); $('#days [aria-pressed=true]').focus(); },
+    });
+    button.append(el('span', d.getDate(), { className: 'date' }), ...shown.map((k) => el('span', won(t[k]), { className: k })));
+    return button;
+  }));
+  $('#day-records').hidden = !day;
+  if (!day) return;
+  const list = rows.filter((r) => r.date === day);
+  $('#day-title').textContent = `${m}월 ${Number(day.slice(8))}일 (${'일월화수목금토'[new Date(y, m - 1, Number(day.slice(8))).getDay()]})`;
+  $('#day-list').replaceChildren(...(list.length ? list.map((r) => recordButton(r, r.memo || r.category || '(없음)')) : [el('p', '기록이 없습니다.')]));
+}
+
+function recordButton(r, text) {
+  const button = el('button', undefined, { type: 'button', onclick: () => openForm(r) });
+  button.append(el('span', text), el('span', won(r.amount), { className: r.kind === 'sales' ? 'sales' : r.kind === 'saving' ? 'saving' : 'spent' }));
+  return button;
 }
 
 // 하나만 고르는 칸들
@@ -76,7 +129,7 @@ function drawPay() {
 
 function openForm(record) {
   editing = record;
-  const r = record || { date: today(), amount: '', kind: listKind || 'living', category: '', memo: '', pay: '카드' };
+  const r = record || { date: (tab === 'calendar' && selectedDay()) || today(), amount: '', kind: listKind || 'living', category: '', memo: '', pay: '카드' };
   $('#form-title').textContent = record ? '수정' : '입력';
   setChoices(r.category, r.kind);
   $('#f-date').value = r.date;
@@ -180,25 +233,23 @@ function drawPicker(reveal) {
   shown?.focus();
 }
 
-function openList(kind) {
+function openList(kind, keepOpen) {
   listKind = kind;
+  const opened = keepOpen ? [...document.querySelectorAll('#records details[open]')].map((d) => d.dataset.name) : [];
   const rows = data.records.filter((r) => r.kind === kind && r.date.startsWith(month))
     .sort((a, b) => b.date.localeCompare(a.date));
-  const sums = new Map();
-  for (const r of rows) sums.set(r.category, (sums.get(r.category) || 0) + r.amount);
+  const groups = new Map();
+  for (const r of rows) groups.set(r.category, [...(groups.get(r.category) || []), r]);
+  const sum = (list) => list.reduce((a, r) => a + r.amount, 0);
   $('#list-title').textContent = `${Number(month.slice(5))}월 ${KINDS[kind]}`;
-  $('#list-total').textContent = won(rows.reduce((a, r) => a + r.amount, 0));
-  $('#by-category').replaceChildren(...[...sums].sort((a, b) => b[1] - a[1]).map(([name, sum]) => {
-    const li = el('li');
-    li.append(el('span', name || '(없음)'), el('b', won(sum)));
-    return li;
-  }));
-  $('#records').replaceChildren(...rows.map((r) => {
-    const button = el('button', undefined, { type: 'button', onclick: () => openForm(r) });
-    button.append(el('span', `${r.date.slice(5)} ${r.memo || r.category}`), el('span', won(r.amount)));
-    const li = el('li');
-    li.append(button);
-    return li;
+  $('#list-total').textContent = won(sum(rows));
+  $('#records').replaceChildren(...[...groups].sort((a, b) => sum(b[1]) - sum(a[1])).map(([name, list]) => {
+    const summary = el('summary');
+    summary.append(el('span', name || '(없음)'), el('b', won(sum(list))));
+    const details = el('details', undefined, { open: opened.includes(name) });
+    details.dataset.name = name;
+    details.append(summary, ...list.map((r) => recordButton(r, `${r.date.slice(5)} ${r.memo || r.category}`)));
+    return details;
   }));
   show('list');
 }
@@ -256,7 +307,7 @@ function catchUp() {
 
 function back() {
   editing = null;
-  if (listKind) openList(listKind); else home();
+  if (listKind) openList(listKind, true); else home();
 }
 
 for (const id of ['#f-kind', '#cat-kind-row']) fillBoxes($(id), 'kind', Object.entries(KINDS));
@@ -367,6 +418,7 @@ async function importFile(input) {
 }
 
 $('#import').onchange = (e) => importFile(e.target);
+for (const t of ['calendar', 'summary']) $('#tab-' + t).onclick = () => { tab = t; home(); };
 $('#add').onclick = () => openForm(null);
 $('#show-repeats').onclick = () => openRepeats(false);
 $('#repeat-all').onclick = () => openRepeats(repeatDay !== null);
@@ -393,6 +445,7 @@ document.addEventListener('visibilitychange', () => {
   if (openedOn !== today()) {
     if (month === openedOn.slice(0, 7)) month = today().slice(0, 7);
     openedOn = today();
+    picked = null;
   }
   if (!$('#home').hidden) home();
 });

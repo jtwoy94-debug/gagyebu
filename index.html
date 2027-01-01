@@ -17,6 +17,21 @@
     <h1 id="month"></h1>
     <button id="next" aria-label="다음 달">›</button>
   </header>
+  <div id="calendar">
+    <div class="strip">
+      <div><span>매출</span><b id="cal-sales" class="sales"></b></div>
+      <div><span>지출</span><b id="cal-spent" class="spent"></b></div>
+      <div><span>저축</span><b id="cal-saving" class="saving"></b></div>
+      <div><span>남은 돈</span><b id="cal-left"></b></div>
+    </div>
+    <div id="weekdays" aria-hidden="true"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+    <div id="days"></div>
+    <section id="day-records" hidden>
+      <h2 id="day-title"></h2>
+      <div id="day-list" class="rows"></div>
+    </section>
+  </div>
+  <div id="summary" hidden>
   <div class="totals">
     <button data-kind="sales"><span>매출</span><b data-total="sales"></b></button>
     <button data-kind="biz"><span>− 사업비</span><b data-total="biz"></b></button>
@@ -25,11 +40,16 @@
     <button data-kind="saving"><span>− 저축</span><b data-total="saving"></b></button>
     <div class="sum"><span>= 남은 돈</span><b data-total="left"></b></div>
   </div>
-  <button id="add" class="primary">+ 입력</button>
   <nav>
     <button id="show-repeats">반복 내역</button>
     <button id="export">내보내기</button>
     <label class="file">불러오기<input id="import" type="file" accept=".json,application/json"></label>
+  </nav>
+  </div>
+  <nav id="bar">
+    <button id="tab-calendar">달력</button>
+    <button id="add" class="primary">+ 입력</button>
+    <button id="tab-summary">요약</button>
   </nav>
 </main>
 
@@ -49,8 +69,7 @@
 <section id="list" hidden>
   <header><button class="back">‹ 뒤로</button><h1 id="list-title"></h1></header>
   <p class="big" id="list-total"></p>
-  <ul id="by-category"></ul>
-  <ul id="records"></ul>
+  <div id="records" class="rows"></div>
 </section>
 
 <section id="repeats" hidden>
