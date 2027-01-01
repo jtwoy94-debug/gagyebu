@@ -203,20 +203,53 @@ function editCategory(old, parent) {
   if (!old) $('#cat-name').focus();
 }
 
-// 같은 줄기(대분류끼리, 또는 한 대분류의 하위끼리)에서 step만큼 떨어진 칸
-function neighbor(c, step) {
-  const siblings = choices.filter((x) => !x.parent === !c.parent && (!c.parent || parentOf(x) === parentOf(c)));
-  return siblings[siblings.indexOf(c) + step];
-}
-
-function moveCategory(step) {
-  const c = target.old;
-  const other = neighbor(c, step);
-  const moved = choices.map((x) => (x === c ? other : x === other ? c : x));
+// c를 other 자리에 끼워 넣는다
+function moveCategory(c, other) {
+  const moved = choices.filter((x) => x !== c);
+  moved.splice(choices.indexOf(other), 0, c);
   // 하위만 남은 대분류도 순서를 가지려면 저장돼야 한다. 기록에만 남은 분류는 지운 것일 수 있어 직접 옮길 때만 저장한다
   if (!commit({ ...data, categories: moved.filter((x) => x === c || isListed(x)) })) return;
   choices = moved;
-  drawPicker(c);
+  const { scrollTop } = $('#tiles');
+  drawPicker();
+  $('#tiles').scrollTop = scrollTop;
+}
+
+// 칸을 꾹 누르면 끌 수 있다. 대분류끼리, 또는 한 대분류의 하위끼리만 자리를 옮긴다
+const sameLevel = (a, b) => !a.parent === !b.parent && (!a.parent || parentOf(a) === parentOf(b));
+let drag = null;
+let dropped = false; // 끌어 놓은 뒤 따라오는 클릭은 무시한다
+
+function startDrag() {
+  const box = $('#tiles');
+  Object.assign(drag, { lifted: true, scroll: box.scrollTop, max: box.scrollHeight - box.clientHeight, timer: setInterval(followFinger, 16) });
+  drag.button.classList.add('lifted');
+}
+
+function followFinger() {
+  const box = $('#tiles');
+  const { top, bottom } = box.getBoundingClientRect();
+  // 끝으로 끌고 가면 목록이 따라 움직인다
+  if (drag.y < top + 24 && drag.y < drag.startY) box.scrollTop -= 4;
+  if (drag.y > bottom - 24 && drag.y > drag.startY) box.scrollTop = Math.min(drag.max, box.scrollTop + 4);
+  drag.button.style.transform = `translate(${drag.x - drag.startX}px, ${drag.y - drag.startY + box.scrollTop - drag.scroll}px)`;
+  const under = document.elementsFromPoint(drag.x, drag.y).find((e) => e.category && e !== drag.button);
+  drag.over?.classList.remove('over');
+  drag.over = under && sameLevel(drag.button.category, under.category) ? under : null;
+  drag.over?.classList.add('over');
+}
+
+function endDrag(drop) {
+  if (!drag) return;
+  const { button, over, lifted, timer } = drag;
+  clearTimeout(timer);
+  drag = null;
+  if (!lifted) return;
+  dropped = true;
+  button.classList.remove('lifted');
+  button.style.transform = '';
+  over?.classList.remove('over');
+  if (drop && over) moveCategory(button.category, over.category);
 }
 
 function drawPicker(reveal) {
@@ -224,7 +257,7 @@ function drawPicker(reveal) {
   let shown;
   const tile = (c) => {
     const kids = c.parent ? [] : choices.filter((x) => x.parent && parentOf(x) === c);
-    const button = el('button', label(c, shortName(c)), { type: 'button', ariaPressed: c === active, onclick: () => tapTile(c) });
+    const button = el('button', label(c, shortName(c)), { type: 'button', ariaPressed: c === active, onclick: () => tapTile(c), category: c });
     if (c === reveal) shown = button;
     if (!kids.length && (c.parent || !managing)) return [button];
     button.ariaExpanded = c === opened;
@@ -240,10 +273,6 @@ function drawPicker(reveal) {
   $('#manage').ariaPressed = managing;
   $('#manage-hint').hidden = !managing || !!target;
   $('#cat-form').hidden = !target;
-  for (const [id, step] of [['#cat-prev', -1], ['#cat-next', 1]]) {
-    $(id).hidden = !target?.old;
-    $(id).disabled = !target?.old || !neighbor(target.old, step);
-  }
   $('#cat-delete').hidden = !target?.old || !isListed(target.old);
   $('#tiles .sub')?.scrollIntoView({ block: 'nearest' });
   shown?.focus();
@@ -340,8 +369,28 @@ $('#manage').onclick = () => {
   target = null;
   drawPicker();
 };
-$('#cat-prev').onclick = () => moveCategory(-1);
-$('#cat-next').onclick = () => moveCategory(1);
+$('#tiles').onpointerdown = (e) => {
+  if (!e.isPrimary || e.button) return;
+  endDrag(false);
+  dropped = false;
+  const button = e.target.closest('button');
+  if (!button?.category) return;
+  const { clientX: x, clientY: y } = e;
+  drag = { button, startX: x, startY: y, x, y, timer: setTimeout(startDrag, 400) };
+};
+document.addEventListener('pointermove', (e) => {
+  if (!drag || !e.isPrimary) return;
+  drag.x = e.clientX;
+  drag.y = e.clientY;
+  if (drag.lifted) followFinger();
+  else if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) > 8) endDrag(false); // 목록을 넘기는 중
+});
+document.addEventListener('pointerup', (e) => { if (e.isPrimary) endDrag(true); });
+document.addEventListener('pointercancel', (e) => { if (e.isPrimary) endDrag(false); });
+// 끄는 동안 아이폰이 목록을 넘기지 않게 한다
+$('#tiles').addEventListener('touchmove', (e) => { if (drag?.lifted) e.preventDefault(); }, { passive: false });
+$('#tiles').addEventListener('click', (e) => { if (dropped && e.detail) e.stopPropagation(); }, true);
+$('#tiles').oncontextmenu = (e) => e.preventDefault();
 $('#cat-delete').onclick = () => {
   const { old } = target;
   const gone = removedWith(data.categories, old);

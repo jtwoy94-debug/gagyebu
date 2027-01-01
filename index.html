@@ -86,16 +86,14 @@
     <button type="button" id="manage" aria-label="분류 수정"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19zM13.5 6.5l4 4"/></svg></button>
     <button type="button" id="picker-close" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
   </header>
-  <p id="manage-hint">고치거나 옮기거나 지울 분류를 누르세요.</p>
+  <p id="manage-hint">누르면 고치거나 지우고, 꾹 누르면 끌어서 옮깁니다.</p>
   <form id="cat-form" novalidate>
     <label><span id="cat-title"></span><input id="cat-name" autocomplete="off"></label>
     <fieldset id="cat-kind-row" class="boxes"><legend>기본 구분 (이미 적은 기록은 그대로)</legend></fieldset>
     <div class="row">
-      <button type="button" id="cat-prev" aria-label="앞 칸으로 옮기기">‹ 앞 칸</button>
-      <button type="button" id="cat-next" aria-label="뒤 칸으로 옮기기">뒤 칸 ›</button>
+      <button type="button" id="cat-delete" class="danger">분류 삭제</button>
       <button class="primary">분류 저장</button>
     </div>
-    <button type="button" id="cat-delete" class="danger">분류 삭제</button>
   </form>
   <div id="tiles"></div>
 </dialog>
