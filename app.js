@@ -11,7 +11,7 @@ let openedOn = today();
 let month = openedOn.slice(0, 7);
 let tab = 'calendar'; // 첫 화면: 달력(calendar) 또는 요약(summary)
 let picked = null; // 달력에서 누른 날짜
-let editing = null;
+let editing = null; // 고치는 중인 기록 또는 반복. 반복에만 day가 있다
 let listKind = null;
 let pay = ''; // 직접 고른 결제수단. 구분을 오가도 기억한다
 let repeatDay = null; // 반복 내역에서 고른 날짜. null이면 전체 목록
@@ -142,10 +142,13 @@ function drawPay() {
 
 function openForm(record) {
   editing = record;
+  const repeat = !!record?.day;
   const r = record || { date: (tab === 'calendar' && selectedDay()) || today(), amount: '', kind: listKind || 'living', category: '', memo: '', pay: '카드' };
-  $('#form-title').textContent = record ? '수정' : '입력';
+  $('#form-title').textContent = repeat ? '반복 수정' : record ? '수정' : '입력';
   setChoices(r.category, r.kind);
-  $('#f-date').value = r.date;
+  $('#date-row').hidden = repeat;
+  $('#day-row').hidden = $('#repeat-hint').hidden = !repeat;
+  if (repeat) $('#f-day').value = r.day; else $('#f-date').value = r.date;
   $('#f-amount').value = r.amount;
   $('#form').kind.value = r.kind;
   pay = r.pay;
@@ -153,7 +156,7 @@ function openForm(record) {
   $('#f-memo').value = r.memo;
   $('#f-repeat').checked = false;
   $('#repeat-row').hidden = !!record;
-  $('#f-delete').hidden = !record;
+  $('#f-delete').hidden = !record || repeat;
   show('form');
 }
 
@@ -327,11 +330,12 @@ function drawRepeats() {
     select.append(...Object.entries(KINDS).map(([value, name]) => el('option', name, { value })));
     select.value = p.kind;
     select.onchange = () => {
-      commit({ ...data, repeats: data.repeats.map((x) => (x.id === p.id ? { ...x, kind: select.value } : x)) });
+      changeRepeat(p.id, { kind: select.value });
       drawRepeats();
     };
     const remove = el('button', '삭제', {
       type: 'button',
+      className: 'remove',
       onclick: () => {
         if (!confirm(`'${p.memo || p.category}' 반복을 삭제할까요? 이미 적힌 기록은 남습니다.`)) return;
         commit({ ...data, repeats: data.repeats.filter((x) => x.id !== p.id) });
@@ -339,9 +343,17 @@ function drawRepeats() {
       },
     });
     const li = el('li');
-    li.append(el('span', `${p.day}일 ${p.memo || p.category} ${won(p.amount)}`), select, remove);
+    li.append(el('button', `${p.day}일 ${p.memo || p.category} ${won(p.amount)}`, { type: 'button', className: 'edit', onclick: () => openForm(p) }), select, remove);
     return li;
   }));
+}
+
+function changeRepeat(id, fields) {
+  const { next, ahead } = saveRepeat(data, id, fields, today());
+  if (ahead && !confirm(`앞날로 미리 적어 둔 같은 내역 ${ahead}건도 함께 바뀝니다. 바꿀까요?`)) return false;
+  if (!commit(next)) return false;
+  catchUp();
+  return true;
 }
 
 function catchUp() {
@@ -351,10 +363,16 @@ function catchUp() {
 }
 
 function back() {
+  const repeat = editing?.day;
   editing = null;
+  if (repeat) {
+    drawRepeats();
+    return show('repeats');
+  }
   if (listKind) openList(listKind, true); else home();
 }
 
+$('#f-day').append(...Array.from({ length: 31 }, (_, i) => el('option', `${i + 1}일`, { value: i + 1 })));
 for (const id of ['#f-kind', '#cat-kind-row']) fillBoxes($(id), 'kind', Object.entries(KINDS));
 $('#f-category').onclick = () => {
   managing = false;
@@ -437,8 +455,17 @@ $('#form').onsubmit = (e) => {
   const amount = parseAmount($('#f-amount').value);
   const date = $('#f-date').value;
   if (!amount) return alert('금액은 1 이상의 숫자로 적어 주세요.');
-  if (!date) return alert('날짜를 골라 주세요.');
+  if (!date && !editing?.day) return alert('날짜를 골라 주세요.');
   const fields = { date, amount, kind: $('#form').kind.value, category: chosen ? chosen.name : '', memo: $('#f-memo').value.trim(), pay: $('#form').pay.value };
+  if (editing?.day) {
+    // 내용이 있어야 손으로 적은 같은 기록을 알아본다
+    if (editing.memo && !fields.memo) return alert('내용을 적어 주세요.');
+    const { date: _, ...rest } = fields;
+    const day = Number($('#f-day').value);
+    if (!changeRepeat(editing.id, { ...rest, day })) return;
+    if (repeatDay !== null) repeatDay = day;
+    return back();
+  }
   const records = editing
     ? data.records.map((r) => (r.id === editing.id ? { ...r, ...fields } : r))
     : [...data.records, { id: newId(), ...fields }];

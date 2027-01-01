@@ -74,8 +74,8 @@ li > span { min-width: 0; }
 #repeat-days small { font-size: 12px; }
 #repeat-days button:disabled { border-color: transparent; opacity: .35; }
 #repeat-days button[aria-pressed=true] { background: #2563eb; border-color: #2563eb; color: #fff; }
-#repeat-list li > span { flex: 1; }
-#repeat-list button { white-space: nowrap; }
+#repeat-list .edit { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+#repeat-list .remove { white-space: nowrap; }
 /* 아래 버튼 줄에 가리지 않게 */
 #home { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 #bar { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; flex-wrap: nowrap; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: Canvas; border-top: 1px solid #8884; }

@@ -55,7 +55,9 @@
 
 <form id="form" hidden novalidate>
   <header><button type="button" class="back">‹ 뒤로</button><h1 id="form-title"></h1></header>
-  <label>날짜<input id="f-date" type="date" required></label>
+  <p id="repeat-hint">이미 적힌 기록은 그대로 두고, 다음에 적힐 것부터 바뀝니다.</p>
+  <label id="date-row">날짜<input id="f-date" type="date" required></label>
+  <label id="day-row">매월 적을 날짜<select id="f-day"></select></label>
   <label>금액<input id="f-amount" inputmode="numeric" autocomplete="off"></label>
   <div class="field"><span id="category-label">분류</span><button type="button" id="f-category" aria-haspopup="dialog" aria-labelledby="category-label f-category"></button></div>
   <fieldset id="f-kind" class="boxes"><legend>구분</legend></fieldset>
@@ -74,7 +76,7 @@
 
 <section id="repeats" hidden>
   <header><button class="back">‹ 뒤로</button><h1>매월 반복</h1></header>
-  <p>구분이 맞는지 확인하세요.</p>
+  <p>내역을 누르면 고칠 수 있습니다. 구분이 맞는지 확인하세요.</p>
   <button type="button" id="repeat-all"></button>
   <div id="repeat-days"></div>
   <ul id="repeat-list"></ul>

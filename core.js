@@ -41,6 +41,29 @@ function applyRepeats(data, today) {
   return { ...data, repeats, records: [...data.records, ...added] };
 }
 
+// 반복을 고친다. 이미 적힌 기록은 그대로 두고, 앞날로 미리 적어 둔 같은 내역은 함께 고친다(안 고치면 applyRepeats가 못 알아보고 또 적는다)
+function saveRepeat(data, id, fields, today) {
+  const old = data.repeats.find((p) => p.id === id);
+  const change = Object.fromEntries(Object.entries(fields).filter(([k, v]) => v !== old[k]));
+  if (!Object.keys(change).length) return { next: data, ahead: 0 };
+  const { day, ...rest } = change;
+  const months = new Set(); // 같은 반복이 두 개일 수 있어 한 달에 하나만 이 반복의 것으로 본다
+  let { next } = old;
+  let ahead = 0;
+  const records = data.records.map((r) => {
+    const m = r.date.slice(0, 7);
+    if (r.repeatId || !old.memo || m < old.next || months.has(m) || r.memo !== old.memo || r.amount !== old.amount || r.kind !== old.kind) return r;
+    months.add(m);
+    if (r.date <= today) { // 이번 달 것은 손으로 이미 적었으니 다음 달부터 적는다
+      next = nextMonth(m);
+      return { ...r, repeatId: id };
+    }
+    ahead++;
+    return { ...r, ...rest, ...(day && { date: dueDate(m, day) }) };
+  });
+  return { next: { ...data, records, repeats: data.repeats.map((p) => (p === old ? { ...p, ...change, next } : p)) }, ahead };
+}
+
 // 그달에 앞으로 적힐 반복. 실제로 적힐 때와 같은 규칙으로 계산하고 저장하지는 않는다
 function plannedRecords(data, month) {
   return applyRepeats(data, `${month}-31`).records.slice(data.records.length).filter((r) => r.date.startsWith(month));
@@ -93,4 +116,4 @@ function removedWith(categories, old) {
   return all.filter((c) => c === old || (c.parent && findCategory(all, c.parent, c.kind) === old));
 }
 
-if (typeof module !== 'undefined') module.exports = { KINDS, summarize, parseAmount, applyRepeats, newId, nextMonth, findCategory, saveCategory, removedWith, plannedRecords };
+if (typeof module !== 'undefined') module.exports = { KINDS, summarize, parseAmount, applyRepeats, newId, nextMonth, findCategory, saveCategory, removedWith, plannedRecords, saveRepeat };
