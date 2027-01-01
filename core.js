@@ -41,6 +41,11 @@ function applyRepeats(data, today) {
   return { ...data, repeats, records: [...data.records, ...added] };
 }
 
+// 그달에 앞으로 적힐 반복. 실제로 적힐 때와 같은 규칙으로 계산하고 저장하지는 않는다
+function plannedRecords(data, month) {
+  return applyRepeats(data, `${month}-31`).records.slice(data.records.length).filter((r) => r.date.startsWith(month));
+}
+
 const SEP = ' · ';
 
 // 기록은 분류를 이름으로 가리킨다. 이름이 겹치면(기타) 같은 구분, 그다음 매출/지출이 같은 쪽을 고른다
@@ -82,4 +87,10 @@ function saveCategory(data, old, { name, parent, kind }) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { KINDS, summarize, parseAmount, applyRepeats, newId, nextMonth, findCategory, saveCategory };
+// old를 지우면 선택 목록에서 빠지는 분류들. 대분류는 하위까지 함께 빠진다
+function removedWith(categories, old) {
+  const all = categories.includes(old) ? categories : [...categories, old];
+  return all.filter((c) => c === old || (c.parent && findCategory(all, c.parent, c.kind) === old));
+}
+
+if (typeof module !== 'undefined') module.exports = { KINDS, summarize, parseAmount, applyRepeats, newId, nextMonth, findCategory, saveCategory, removedWith, plannedRecords };

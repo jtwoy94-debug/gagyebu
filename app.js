@@ -70,8 +70,9 @@ function selectedDay() {
 
 function drawCalendar() {
   const rows = data.records.filter((r) => r.date.startsWith(month));
-  const sums = (prefix) => {
-    const t = summarize(rows, prefix);
+  const plan = plannedRecords(data, month); // 합계에는 넣지 않고 칸과 그날 내역에만 보여 준다
+  const sums = (prefix, list = rows) => {
+    const t = summarize(list, prefix);
     return { sales: t.sales, spent: t.biz + t.living, saving: t.saving, left: t.left };
   };
   for (const [k, v] of Object.entries(sums(month))) $('#cal-' + k).textContent = won(v);
@@ -86,25 +87,37 @@ function drawCalendar() {
     const t = sums(date);
     const names = { sales: '매출', spent: '지출', saving: '저축', left: '남은 돈' };
     const shown = Object.keys(names).filter((k) => (k === 'left' ? t.sales : t[k]));
+    const p = sums(date, plan);
+    const coming = ['sales', 'spent', 'saving'].filter((k) => p[k]);
     const button = el('button', undefined, {
       type: 'button',
       ariaPressed: date === day,
-      ariaLabel: [`${m}월 ${d.getDate()}일`, ...shown.map((k) => `${names[k]} ${won(t[k])}`)].join(', '),
+      ariaLabel: [`${m}월 ${d.getDate()}일`, ...shown.map((k) => `${names[k]} ${won(t[k])}`), ...coming.map((k) => `예정 ${names[k]} ${won(p[k])}`)].join(', '),
       onclick: () => { picked = date; drawCalendar(); $('#days [aria-pressed=true]').focus(); },
     });
-    button.append(el('span', d.getDate(), { className: 'date' }), ...shown.map((k) => el('span', won(t[k]), { className: k })));
+    button.append(el('span', d.getDate(), { className: 'date' }), ...shown.map((k) => el('span', won(t[k]), { className: k })),
+      ...coming.map((k) => el('span', won(p[k]), { className: `${k} planned` })));
     return button;
   }));
   $('#day-records').hidden = !day;
   if (!day) return;
   const list = rows.filter((r) => r.date === day);
+  const coming = plan.filter((r) => r.date === day);
   $('#day-title').textContent = `${m}월 ${Number(day.slice(8))}일 (${'일월화수목금토'[new Date(y, m - 1, Number(day.slice(8))).getDay()]})`;
-  $('#day-list').replaceChildren(...(list.length ? list.map((r) => recordButton(r, r.memo || r.category || '(없음)')) : [el('p', '기록이 없습니다.')]));
+  const text = (r) => r.memo || r.category || '(없음)';
+  $('#day-list').replaceChildren(...list.map((r) => recordButton(r, text(r))), ...coming.map((r) => {
+    const row = el('div', undefined, { className: 'planned' });
+    row.append(el('span', `${text(r)} (반복 예정)`), amountOf(r));
+    return row;
+  }));
+  if (!list.length && !coming.length) $('#day-list').append(el('p', '기록이 없습니다.'));
 }
+
+const amountOf = (r) => el('span', won(r.amount), { className: r.kind === 'sales' ? 'sales' : r.kind === 'saving' ? 'saving' : 'spent' });
 
 function recordButton(r, text) {
   const button = el('button', undefined, { type: 'button', onclick: () => openForm(r) });
-  button.append(el('span', text), el('span', won(r.amount), { className: r.kind === 'sales' ? 'sales' : r.kind === 'saving' ? 'saving' : 'spent' }));
+  button.append(el('span', text), amountOf(r));
   return button;
 }
 
@@ -158,6 +171,8 @@ const isTwin = (name) => choices.filter((c) => c.name === name).length > 1;
 const label = (c, name) => name + (isTwin(c.name) ? ` (${KINDS[c.kind]})` : '');
 const shortName = (c) => (c.parent && c.name.startsWith(c.parent + SEP) ? c.name.slice(c.parent.length + SEP.length) : c.name);
 const parentOf = (c) => (c?.parent ? findCategory(choices, c.parent, c.kind) : c);
+// 선택 목록에 있는 칸인지. 하위만 남은 대분류도 목록에 있는 것으로 친다
+const isListed = (c) => data.categories.some((x) => x === c || parentOf(x) === c);
 
 function choose(c) {
   chosen = c;
@@ -197,10 +212,10 @@ function neighbor(c, step) {
 function moveCategory(step) {
   const c = target.old;
   const other = neighbor(c, step);
-  // 목록에 없던 칸도 순서를 가지려면 저장돼야 하므로 보이는 칸 전체를 저장한다
-  const categories = choices.map((x) => (x === c ? other : x === other ? c : x));
-  if (!commit({ ...data, categories })) return;
-  choices = categories;
+  const moved = choices.map((x) => (x === c ? other : x === other ? c : x));
+  // 하위만 남은 대분류도 순서를 가지려면 저장돼야 한다. 기록에만 남은 분류는 지운 것일 수 있어 직접 옮길 때만 저장한다
+  if (!commit({ ...data, categories: moved.filter((x) => x === c || isListed(x)) })) return;
+  choices = moved;
   drawPicker(c);
 }
 
@@ -229,6 +244,7 @@ function drawPicker(reveal) {
     $(id).hidden = !target?.old;
     $(id).disabled = !target?.old || !neighbor(target.old, step);
   }
+  $('#cat-delete').hidden = !target?.old || !isListed(target.old);
   $('#tiles .sub')?.scrollIntoView({ block: 'nearest' });
   shown?.focus();
 }
@@ -326,6 +342,25 @@ $('#manage').onclick = () => {
 };
 $('#cat-prev').onclick = () => moveCategory(-1);
 $('#cat-next').onclick = () => moveCategory(1);
+$('#cat-delete').onclick = () => {
+  const { old } = target;
+  const gone = removedWith(data.categories, old);
+  const used = data.records.filter((r) => gone.includes(findCategory(choices, r.category, r.kind))).length;
+  const below = gone.length > 1 ? `하위 분류 ${gone.length - 1}개도 함께 목록에서 빠집니다.\n` : '';
+  if (!confirm(`'${label(old, old.name)}' 분류를 삭제할까요?\n${below}이미 적은 기록 ${won(used)}건과 매월 반복은 지워지지 않고 그대로 남습니다.`)) return;
+  if (!commit({ ...data, categories: data.categories.filter((c) => !gone.includes(c)) })) return;
+  if (!gone.includes(chosen)) setChoices(chosen ? chosen.name : '', chosen?.kind);
+  else if (!editing) setChoices('');
+  else {
+    // 수정 중인 기록은 원래 분류로 둔다. 다른 분류를 골랐다가 지웠으면 구분도 되돌린다
+    if (chosen.name !== editing.category) $('#form').kind.value = editing.kind;
+    setChoices(editing.category, editing.kind);
+    drawPay();
+  }
+  opened = parentOf(old);
+  target = null;
+  drawPicker(opened);
+};
 $('#cat-form').onsubmit = (e) => {
   e.preventDefault();
   const { old, parent } = target;
