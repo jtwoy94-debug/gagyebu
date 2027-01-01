@@ -4,6 +4,7 @@ const pad = (n) => String(n).padStart(2, '0');
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
 const BIZ_CARD = '사업자카드';
+const NAVER_PAY = '네이버페이';
 
 let data = emptyData();
 let broken = false; // 저장된 데이터를 못 읽었으면 덮어쓰지 않는다
@@ -133,11 +134,12 @@ function fillBoxes(box, name, entries) {
 function drawPay() {
   const sales = $('#form').kind.value === 'sales';
   $('#pay-label').textContent = sales ? '받은 방법' : '결제수단';
-  // 매출은 사업자카드로 받지 않는다. 이미 그렇게 적힌 매출만 그대로 보여 준다
-  const noCard = sales && !(editing?.kind === 'sales' && editing.pay === BIZ_CARD);
-  const pays = new Set(['현금', '은행', '카드', BIZ_CARD, editing?.pay]); // 목록에 없는 옛 결제수단도 보여 준다
-  fillBoxes($('#f-pay'), 'pay', [...pays].filter((p) => p && !(noCard && p === BIZ_CARD)).map((p) => [p, p]));
-  $('#form').pay.value = noCard && pay === BIZ_CARD ? '카드' : pay;
+  // 사업자카드는 매출에, 네이버페이는 지출·저축에 없다. 이미 그렇게 적힌 기록만 그대로 보여 준다
+  const other = sales ? BIZ_CARD : NAVER_PAY;
+  const hidden = editing?.pay === other && (editing.kind === 'sales') === sales ? null : other;
+  const pays = new Set(['현금', '은행', '카드', sales ? NAVER_PAY : BIZ_CARD, editing?.pay]); // 목록에 없는 옛 결제수단도 보여 준다
+  fillBoxes($('#f-pay'), 'pay', [...pays].filter((p) => p && p !== hidden).map((p) => [p, p]));
+  $('#form').pay.value = pay === hidden ? '카드' : pay;
 }
 
 function openForm(record) {
