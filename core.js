@@ -41,4 +41,45 @@ function applyRepeats(data, today) {
   return { ...data, repeats, records: [...data.records, ...added] };
 }
 
-if (typeof module !== 'undefined') module.exports = { KINDS, summarize, parseAmount, applyRepeats, newId, nextMonth };
+const SEP = ' · ';
+
+// 기록은 분류를 이름으로 가리킨다. 이름이 겹치면(기타) 같은 구분, 그다음 매출/지출이 같은 쪽을 고른다
+function findCategory(categories, name, kind) {
+  const same = categories.filter((c) => c.name === name);
+  return same.find((c) => c.kind === kind) || same.find((c) => (c.kind === 'sales') === (kind === 'sales')) || same[0];
+}
+
+// old 분류의 이름이 바뀔 때, 어떤 분류 이름이 무엇이 되는지 알려 준다
+function renamer(categories, old, full) {
+  return (name, kind) => {
+    const own = findCategory(categories, name, kind);
+    if (own === old) return full;
+    const below = name.startsWith(old.name + SEP) && findCategory(categories, old.name, own ? own.kind : kind) === old;
+    return below ? full + name.slice(old.name.length) : name;
+  };
+}
+
+// old가 없으면 추가, 있으면 수정. 이름을 바꾸면 하위 분류, 기록, 반복도 함께 바꾼다
+function saveCategory(data, old, { name, parent, kind }) {
+  const short = name.trim().replace(/\s+/g, ' ');
+  if (!short) throw new Error('이름을 적어 주세요.');
+  if (short.includes(SEP)) throw new Error("이름에 ' · '는 쓸 수 없습니다.");
+  const full = parent ? parent + SEP + short : short;
+  const inUse = data.categories.some((c) => c.name === full || c.parent === full) ||
+    (old && [...data.records, ...data.repeats].some((x) => x.category === full));
+  if (full !== old?.name && inUse) throw new Error('이미 있는 이름입니다.');
+  if (!old) return { ...data, categories: [...data.categories, { name: full, parent, kind }] };
+
+  const all = data.categories.includes(old) ? data.categories : [...data.categories, old];
+  const rename = renamer(all, old, full);
+  const move = (x) => ({ ...x, category: rename(x.category, x.kind) });
+  return {
+    ...data,
+    records: data.records.map(move),
+    repeats: data.repeats.map(move),
+    categories: all.map((c) => (c === old ? { ...c, name: full, kind }
+      : { ...c, name: rename(c.name, c.kind), parent: c.parent && rename(c.parent, c.kind) })),
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { KINDS, summarize, parseAmount, applyRepeats, newId, nextMonth, findCategory, saveCategory };

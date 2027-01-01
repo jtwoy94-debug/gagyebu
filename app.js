@@ -3,13 +3,21 @@ const won = (n) => n.toLocaleString('ko-KR');
 const pad = (n) => String(n).padStart(2, '0');
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
+const BIZ_CARD = '사업자카드';
+
 let data = emptyData();
 let broken = false; // 저장된 데이터를 못 읽었으면 덮어쓰지 않는다
 let openedOn = today();
 let month = openedOn.slice(0, 7);
 let editing = null;
 let listKind = null;
-let choices = [];
+let pay = ''; // 직접 고른 결제수단. 구분을 오가도 기억한다
+let repeatDay = null; // 반복 내역에서 고른 날짜. null이면 전체 목록
+let choices = []; // 칸으로 보여 줄 분류
+let chosen = null; // 입력 화면에서 고른 분류
+let opened = null; // 하위가 펼쳐진 상위 분류
+let managing = false;
+let target = null; // 고치는 중인 분류 {old, parent}. 추가할 때 old는 null
 
 function el(tag, text, props = {}) {
   const e = Object.assign(document.createElement(tag), props);
@@ -47,35 +55,129 @@ function home() {
   show('home');
 }
 
-function labelPay() {
-  $('#pay-label').textContent = $('#f-kind').value === 'sales' ? '받은 방법' : '결제수단';
+// 하나만 고르는 칸들
+function fillBoxes(box, name, entries) {
+  box.replaceChildren(box.querySelector('legend'), ...entries.map(([value, text]) => {
+    const label = el('label');
+    label.append(el('input', undefined, { type: 'radio', name, value }), el('span', text));
+    return label;
+  }));
+}
+
+function drawPay() {
+  const sales = $('#form').kind.value === 'sales';
+  $('#pay-label').textContent = sales ? '받은 방법' : '결제수단';
+  // 매출은 사업자카드로 받지 않는다. 이미 그렇게 적힌 매출만 그대로 보여 준다
+  const noCard = sales && !(editing?.kind === 'sales' && editing.pay === BIZ_CARD);
+  const pays = new Set(['현금', '은행', '카드', BIZ_CARD, editing?.pay]); // 목록에 없는 옛 결제수단도 보여 준다
+  fillBoxes($('#f-pay'), 'pay', [...pays].filter((p) => p && !(noCard && p === BIZ_CARD)).map((p) => [p, p]));
+  $('#form').pay.value = noCard && pay === BIZ_CARD ? '카드' : pay;
 }
 
 function openForm(record) {
   editing = record;
   const r = record || { date: today(), amount: '', kind: listKind || 'living', category: '', memo: '', pay: '카드' };
   $('#form-title').textContent = record ? '수정' : '입력';
-  // 이름이 같은 분류(기타)가 있어 이름이 아니라 순서로 고른다
-  choices = [{ name: '', kind: null }, ...data.categories];
-  let chosen = choices.findIndex((c) => c.name === r.category && c.kind === r.kind);
-  if (chosen < 0) chosen = choices.findIndex((c) => c.name === r.category);
-  if (chosen < 0) chosen = choices.push({ name: r.category, kind: null }) - 1;
-  $('#f-category').replaceChildren(...choices.map((c, i) => {
-    const twin = choices.some((x) => x !== c && x.name === c.name);
-    return el('option', (c.name || '(없음)') + (twin && c.kind ? ` (${KINDS[c.kind]})` : ''), { value: i });
-  }));
+  setChoices(r.category, r.kind);
   $('#f-date').value = r.date;
   $('#f-amount').value = r.amount;
-  $('#f-category').value = chosen;
-  $('#f-kind').value = r.kind;
-  labelPay();
+  $('#form').kind.value = r.kind;
+  pay = r.pay;
+  drawPay();
   $('#f-memo').value = r.memo;
-  if (r.pay && ![...$('#f-pay').options].some((o) => o.value === r.pay)) $('#f-pay').append(el('option', r.pay));
-  $('#f-pay').value = r.pay;
   $('#f-repeat').checked = false;
   $('#repeat-row').hidden = !!record;
   $('#f-delete').hidden = !record;
   show('form');
+}
+
+// 목록에 없는 분류(지운 상위 분류, 옛 기록의 분류)도 칸으로 보여 준다
+function setChoices(name, kind) {
+  choices = [...data.categories];
+  const include = (c) => { if (c.name && !findCategory(choices, c.name, c.kind)) choices.push(c); };
+  include({ name, parent: name.includes(SEP) ? name.slice(0, name.indexOf(SEP)) : '', kind });
+  for (const c of [...choices]) include({ name: c.parent, parent: '', kind: c.kind });
+  chosen = findCategory(choices, name, kind) || null;
+  $('#f-category').textContent = chosen ? label(chosen, chosen.name) : '(없음)';
+}
+
+const isTwin = (name) => choices.filter((c) => c.name === name).length > 1;
+const label = (c, name) => name + (isTwin(c.name) ? ` (${KINDS[c.kind]})` : '');
+const shortName = (c) => (c.parent && c.name.startsWith(c.parent + SEP) ? c.name.slice(c.parent.length + SEP.length) : c.name);
+const parentOf = (c) => (c?.parent ? findCategory(choices, c.parent, c.kind) : c);
+
+function choose(c) {
+  chosen = c;
+  $('#f-category').textContent = c ? label(c, c.name) : '(없음)';
+  if (c) $('#form').kind.value = c.kind;
+  drawPay();
+}
+
+function tapTile(c) {
+  const again = c === chosen;
+  const isGroup = choices.some((x) => x.parent && parentOf(x) === c);
+  if (!c?.parent) opened = c;
+  if (managing) return editCategory(c, c.parent);
+  choose(c);
+  if (isGroup && !again) drawPicker(c); else $('#picker').close();
+}
+
+function editCategory(old, parent) {
+  managing = true;
+  target = { old, parent };
+  const kind = old ? old.kind : parent ? opened.kind : $('#form').kind.value;
+  $('#cat-title').textContent = old ? `'${shortName(old)}' 수정` : parent ? `'${parent}' 아래에 추가` : '새 분류 추가';
+  $('#cat-name').value = old ? shortName(old) : '';
+  $('#cat-form').kind.value = kind;
+  // 이름이 겹치는 분류(기타)는 구분으로만 구별되므로 구분을 바꾸지 못하게 한다
+  $('#cat-kind-row').hidden = isTwin(parent || old?.name);
+  drawPicker(old);
+  if (!old) $('#cat-name').focus();
+}
+
+// 같은 줄기(대분류끼리, 또는 한 대분류의 하위끼리)에서 step만큼 떨어진 칸
+function neighbor(c, step) {
+  const siblings = choices.filter((x) => !x.parent === !c.parent && (!c.parent || parentOf(x) === parentOf(c)));
+  return siblings[siblings.indexOf(c) + step];
+}
+
+function moveCategory(step) {
+  const c = target.old;
+  const other = neighbor(c, step);
+  // 목록에 없던 칸도 순서를 가지려면 저장돼야 하므로 보이는 칸 전체를 저장한다
+  const categories = choices.map((x) => (x === c ? other : x === other ? c : x));
+  if (!commit({ ...data, categories })) return;
+  choices = categories;
+  drawPicker(c);
+}
+
+function drawPicker(reveal) {
+  const active = managing ? target?.old : chosen;
+  let shown;
+  const tile = (c) => {
+    const kids = c.parent ? [] : choices.filter((x) => x.parent && parentOf(x) === c);
+    const button = el('button', label(c, shortName(c)), { type: 'button', ariaPressed: c === active, onclick: () => tapTile(c) });
+    if (c === reveal) shown = button;
+    if (!kids.length && (c.parent || !managing)) return [button];
+    button.ariaExpanded = c === opened;
+    if (c !== opened) return [button];
+    const sub = el('div', undefined, { className: 'sub' });
+    sub.append(...kids.flatMap(tile));
+    if (managing) sub.append(el('button', '+ 하위 추가', { type: 'button', onclick: () => editCategory(null, c.name) }));
+    return [button, sub];
+  };
+  const none = el('button', '(없음)', { type: 'button', ariaPressed: !chosen, onclick: () => tapTile(null) });
+  const add = el('button', '+ 추가', { type: 'button', onclick: () => { opened = null; editCategory(null, ''); } });
+  $('#tiles').replaceChildren(...choices.filter((c) => !c.parent).flatMap(tile), ...(managing ? [] : [none]), add);
+  $('#manage').ariaPressed = managing;
+  $('#manage-hint').hidden = !managing || !!target;
+  $('#cat-form').hidden = !target;
+  for (const [id, step] of [['#cat-prev', -1], ['#cat-next', 1]]) {
+    $(id).hidden = !target?.old;
+    $(id).disabled = !target?.old || !neighbor(target.old, step);
+  }
+  $('#tiles .sub')?.scrollIntoView({ block: 'nearest' });
+  shown?.focus();
 }
 
 function openList(kind) {
@@ -101,28 +203,49 @@ function openList(kind) {
   show('list');
 }
 
-function openRepeats() {
-  $('#repeat-list').replaceChildren(...data.repeats.map((p) => {
+function openRepeats(all) {
+  repeatDay = all ? null : 0;
+  drawRepeats();
+  show('repeats');
+}
+
+function drawRepeats() {
+  const all = repeatDay === null;
+  const sorted = [...data.repeats].sort((a, b) => a.day - b.day);
+  // 고른 날에 반복이 없으면 오늘이나 그다음으로 가까운 날을 보여 준다
+  if (!all && !sorted.some((p) => p.day === repeatDay)) {
+    const now = Number(today().slice(8));
+    repeatDay = (sorted.find((p) => p.day >= now) || sorted[0])?.day || 0;
+  }
+  $('#repeat-all').textContent = all ? '날짜별로 보기' : '전체 목록';
+  $('#repeat-days').hidden = all;
+  $('#repeat-days').replaceChildren(...Array.from({ length: 31 }, (_, i) => {
+    const day = i + 1;
+    const count = sorted.filter((p) => p.day === day).length;
+    const button = el('button', undefined, { type: 'button', disabled: !count, ariaPressed: day === repeatDay, onclick: () => { repeatDay = day; drawRepeats(); } });
+    button.append(el('span', `${day}일`), el('small', count ? `${count}건` : ''));
+    return button;
+  }));
+  $('#repeat-list').replaceChildren(...sorted.filter((p) => all || p.day === repeatDay).map((p) => {
     const select = el('select', undefined, { ariaLabel: `${p.memo} 구분` });
     select.append(...Object.entries(KINDS).map(([value, name]) => el('option', name, { value })));
     select.value = p.kind;
     select.onchange = () => {
       commit({ ...data, repeats: data.repeats.map((x) => (x.id === p.id ? { ...x, kind: select.value } : x)) });
-      openRepeats();
+      drawRepeats();
     };
     const remove = el('button', '삭제', {
       type: 'button',
       onclick: () => {
         if (!confirm(`'${p.memo || p.category}' 반복을 삭제할까요? 이미 적힌 기록은 남습니다.`)) return;
         commit({ ...data, repeats: data.repeats.filter((x) => x.id !== p.id) });
-        openRepeats();
+        drawRepeats();
       },
     });
     const li = el('li');
     li.append(el('span', `${p.day}일 ${p.memo || p.category} ${won(p.amount)}`), select, remove);
     return li;
   }));
-  show('repeats');
 }
 
 function catchUp() {
@@ -136,13 +259,43 @@ function back() {
   if (listKind) openList(listKind); else home();
 }
 
-$('#f-kind').replaceChildren(...Object.entries(KINDS).map(([value, name]) => el('option', name, { value })));
-$('#f-category').onchange = () => {
-  const { kind } = choices[$('#f-category').value];
-  if (kind) $('#f-kind').value = kind;
-  labelPay();
+for (const id of ['#f-kind', '#cat-kind-row']) fillBoxes($(id), 'kind', Object.entries(KINDS));
+$('#f-category').onclick = () => {
+  managing = false;
+  target = null;
+  opened = parentOf(chosen);
+  $('#picker').showModal();
+  drawPicker(chosen);
 };
-$('#f-kind').onchange = labelPay;
+$('#picker-close').onclick = () => $('#picker').close();
+$('#manage').onclick = () => {
+  managing = !managing;
+  target = null;
+  drawPicker();
+};
+$('#cat-prev').onclick = () => moveCategory(-1);
+$('#cat-next').onclick = () => moveCategory(1);
+$('#cat-form').onsubmit = (e) => {
+  e.preventDefault();
+  const { old, parent } = target;
+  let next;
+  try {
+    next = saveCategory(data, old, { name: $('#cat-name').value, parent, kind: $('#cat-form').kind.value });
+  } catch (err) {
+    return alert(err.message);
+  }
+  const at = data.categories.indexOf(old);
+  if (!commit(next)) return;
+  const saved = data.categories.at(at); // 목록에 없던 분류는 맨 뒤(-1)에 들어간다
+  const rename = old ? renamer(choices, old, saved.name) : (name) => name;
+  setChoices(chosen ? rename(chosen.name, chosen.kind) : '', chosen === old ? saved.kind : chosen?.kind);
+  opened = parentOf(saved);
+  managing = false;
+  target = null;
+  drawPicker(saved);
+};
+$('#f-kind').onchange = drawPay;
+$('#f-pay').onchange = () => { pay = $('#form').pay.value; };
 
 $('#form').onsubmit = (e) => {
   e.preventDefault();
@@ -150,7 +303,7 @@ $('#form').onsubmit = (e) => {
   const date = $('#f-date').value;
   if (!amount) return alert('금액은 1 이상의 숫자로 적어 주세요.');
   if (!date) return alert('날짜를 골라 주세요.');
-  const fields = { date, amount, kind: $('#f-kind').value, category: choices[$('#f-category').value].name, memo: $('#f-memo').value.trim(), pay: $('#f-pay').value };
+  const fields = { date, amount, kind: $('#form').kind.value, category: chosen ? chosen.name : '', memo: $('#f-memo').value.trim(), pay: $('#form').pay.value };
   const records = editing
     ? data.records.map((r) => (r.id === editing.id ? { ...r, ...fields } : r))
     : [...data.records, { id: newId(), ...fields }];
@@ -210,12 +363,13 @@ async function importFile(input) {
   catchUp();
   listKind = null;
   home();
-  if (data.repeats.length) openRepeats();
+  if (data.repeats.length) openRepeats(true);
 }
 
 $('#import').onchange = (e) => importFile(e.target);
 $('#add').onclick = () => openForm(null);
-$('#show-repeats').onclick = openRepeats;
+$('#show-repeats').onclick = () => openRepeats(false);
+$('#repeat-all').onclick = () => openRepeats(repeatDay !== null);
 for (const b of document.querySelectorAll('[data-kind]')) b.onclick = () => openList(b.dataset.kind);
 for (const b of document.querySelectorAll('.back')) {
   b.onclick = () => {

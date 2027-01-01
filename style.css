@@ -14,8 +14,16 @@ select option { color: initial; }
 nav { display: flex; gap: 8px; flex-wrap: wrap; }
 .file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .file:focus-within { outline: 2px solid #2563eb; }
-form label { display: block; margin: 8px 0; }
-form label input:not([type=checkbox]), form label select { display: block; width: 100%; }
+form label, .field { display: block; margin: 8px 0; }
+form label input:not([type=checkbox]), form label select, .field button { display: block; width: 100%; }
+.field button { text-align: left; }
+.boxes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 8px 0; padding: 0; border: 0; min-width: 0; }
+.boxes legend { padding: 0; }
+.boxes label { position: relative; margin: 0; }
+.boxes label input { position: absolute; inset: 0; margin: 0; opacity: 0; }
+.boxes span { display: flex; align-items: center; justify-content: center; min-height: 44px; border: 1px solid #8886; border-radius: 8px; font-size: 15px; text-align: center; overflow-wrap: anywhere; }
+.boxes input:checked + span { background: #2563eb; border-color: #2563eb; color: #fff; }
+.boxes input:focus-visible + span { outline: 2px solid #2563eb; outline-offset: 2px; }
 .check input { min-height: auto; }
 ul { list-style: none; padding: 0; }
 li { display: flex; gap: 8px; align-items: center; justify-content: space-between; border-bottom: 1px solid #8884; padding: 4px 0; overflow-wrap: anywhere; }
@@ -23,3 +31,33 @@ li > span { min-width: 0; }
 #records button { display: flex; width: 100%; justify-content: space-between; gap: 8px; border: 0; text-align: left; }
 .big { font-size: 24px; text-align: right; }
 #notice { background: #fde68a; color: #000; border-radius: 8px; padding: 8px 12px; }
+#picker { width: 100%; max-width: 480px; height: 60vh; margin: auto auto 0; padding: 0; border: 0; overflow: hidden; background: Canvas; color: CanvasText; }
+#picker[open] { display: flex; flex-direction: column; }
+#picker header { background: #000; color: #fff; padding: 4px 8px 4px 16px; }
+#picker h2 { flex: 1; margin: 0; font-size: 18px; font-weight: 500; }
+#picker header button { display: flex; border: 0; }
+#picker header button[aria-pressed=true] { background: #fff; color: #000; }
+#picker svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+#manage-hint { margin: 0; padding: 12px 16px; }
+#cat-form { padding: 4px 16px; border-bottom: 1px solid #8884; }
+#cat-form .row { display: flex; gap: 8px; margin: 4px 0 8px; }
+#cat-form .row button { flex: 1; margin: 0; white-space: nowrap; }
+#cat-form .row button:disabled { opacity: .35; }
+#tiles { flex: 1; overflow-y: auto; padding-bottom: env(safe-area-inset-bottom); }
+/* dense: 하위 칸 줄이 펼쳐져도 누른 줄의 남은 칸이 위로 채워진다 */
+#tiles, .sub { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: dense; align-content: start; }
+.sub { grid-column: 1 / -1; background: #8882; }
+#tiles button { min-height: 60px; padding: 8px 4px; border: 0; border-right: 1px solid #8884; border-bottom: 1px solid #8884; border-radius: 0; font-size: 15px; overflow-wrap: anywhere; }
+#tiles button[aria-expanded]::after { content: '▾'; display: block; line-height: 1; opacity: .6; }
+#tiles button[aria-expanded=true] { background: #8882; }
+#tiles button[aria-expanded=true]::after { content: '▴'; }
+#tiles button[aria-pressed=true] { background: #2563eb; color: #fff; }
+#tiles button:focus-visible { outline-offset: -3px; }
+#repeat-all { width: 100%; }
+#repeat-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 12px; }
+#repeat-days button { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 52px; padding: 2px 0; font-size: 15px; }
+#repeat-days small { font-size: 12px; }
+#repeat-days button:disabled { border-color: transparent; opacity: .35; }
+#repeat-days button[aria-pressed=true] { background: #2563eb; border-color: #2563eb; color: #fff; }
+#repeat-list li > span { flex: 1; }
+#repeat-list button { white-space: nowrap; }
