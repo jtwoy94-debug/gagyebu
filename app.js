@@ -47,6 +47,10 @@ function home() {
   show('home');
 }
 
+function labelPay() {
+  $('#pay-label').textContent = $('#f-kind').value === 'sales' ? '받은 방법' : '결제수단';
+}
+
 function openForm(record) {
   editing = record;
   const r = record || { date: today(), amount: '', kind: listKind || 'living', category: '', memo: '', pay: '카드' };
@@ -64,6 +68,7 @@ function openForm(record) {
   $('#f-amount').value = r.amount;
   $('#f-category').value = chosen;
   $('#f-kind').value = r.kind;
+  labelPay();
   $('#f-memo').value = r.memo;
   if (r.pay && ![...$('#f-pay').options].some((o) => o.value === r.pay)) $('#f-pay').append(el('option', r.pay));
   $('#f-pay').value = r.pay;
@@ -135,7 +140,9 @@ $('#f-kind').replaceChildren(...Object.entries(KINDS).map(([value, name]) => el(
 $('#f-category').onchange = () => {
   const { kind } = choices[$('#f-category').value];
   if (kind) $('#f-kind').value = kind;
+  labelPay();
 };
+$('#f-kind').onchange = labelPay;
 
 $('#form').onsubmit = (e) => {
   e.preventDefault();
