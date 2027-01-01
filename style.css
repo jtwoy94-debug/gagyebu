@@ -21,6 +21,9 @@ nav { display: flex; gap: 8px; flex-wrap: wrap; }
 form label, .field { display: block; margin: 8px 0; }
 form label input:not([type=checkbox]), form label select, .field button { display: block; width: 100%; }
 .field button { text-align: left; }
+/* 아이폰은 기본 모양의 날짜 칸에서 box-sizing을 무시해 화면 밖으로 나간다 */
+#f-date { -webkit-appearance: none; appearance: none; }
+#f-date::-webkit-date-and-time-value { text-align: left; }
 .boxes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 8px 0; padding: 0; border: 0; min-width: 0; }
 .boxes legend { padding: 0; }
 .boxes label { position: relative; margin: 0; }
