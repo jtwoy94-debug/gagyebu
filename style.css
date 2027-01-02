@@ -71,6 +71,17 @@ li > span { min-width: 0; }
 #tiles button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #tiles .lifted { position: relative; z-index: 1; background: Canvas; box-shadow: 0 4px 16px #0008; opacity: .9; }
 #tiles .over { box-shadow: inset 0 0 0 3px #2563eb; }
+#saved { margin: 8px 0; color: var(--saving); }
+#saved:empty { display: none; }
+#suggest small { display: block; opacity: .7; }
+#f-more { width: 100%; margin-bottom: 8px; }
+#year table { width: calc(100% + 16px); margin: 12px -8px; border-collapse: collapse; font-size: 13px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+#year th, #year td { padding: 0 3px; height: 44px; border-bottom: 1px solid #8884; text-align: right; white-space: nowrap; }
+#year tr > :first-child { text-align: left; }
+#year tbody button { border: 0; padding: 0; white-space: nowrap; }
+#year tbody tr:has(button) { cursor: pointer; }
+/* 합계가 1억을 넘어도 한 화면에 들어오게 */
+#year .total { background: #8881; font-size: 11px; font-weight: 700; }
 #repeat-all { width: 100%; }
 #repeat-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 12px; }
 #repeat-days button { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 52px; padding: 2px 0; font-size: 15px; }

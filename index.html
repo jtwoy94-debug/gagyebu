@@ -41,6 +41,7 @@
     <div class="sum"><span>= 남은 돈</span><b data-total="left"></b></div>
   </div>
   <nav>
+    <button id="show-year">한 해 보기</button>
     <button id="show-repeats">반복 내역</button>
     <button id="export">내보내기</button>
     <label class="file">불러오기<input id="import" type="file" accept=".json,application/json"></label>
@@ -55,16 +56,19 @@
 
 <form id="form" hidden novalidate>
   <header><button type="button" class="back">‹ 뒤로</button><h1 id="form-title"></h1></header>
+  <p id="saved" role="status"></p>
   <p id="repeat-hint">이미 적힌 기록은 그대로 두고, 다음에 적힐 것부터 바뀝니다.</p>
   <label id="date-row">날짜<input id="f-date" type="date" required></label>
   <label id="day-row">매월 적을 날짜<select id="f-day"></select></label>
-  <fieldset id="f-kind" class="boxes"><legend>구분</legend></fieldset>
   <label>금액<input id="f-amount" inputmode="numeric" autocomplete="off"></label>
-  <div class="field"><span id="category-label">분류</span><button type="button" id="f-category" aria-haspopup="dialog" aria-labelledby="category-label f-category"></button></div>
   <label>내용<input id="f-memo" autocomplete="off"></label>
+  <div id="suggest" class="rows" role="group" aria-label="전에 적은 내용" hidden></div>
+  <fieldset id="f-kind" class="boxes"><legend>구분</legend></fieldset>
+  <div class="field"><span id="category-label">분류</span><button type="button" id="f-category" aria-haspopup="dialog" aria-labelledby="category-label f-category"></button></div>
   <fieldset id="f-pay" class="boxes"><legend id="pay-label">결제수단</legend></fieldset>
   <label class="check" id="repeat-row"><input id="f-repeat" type="checkbox"> 매월 반복</label>
   <button class="primary">저장</button>
+  <button id="f-more">저장하고 하나 더</button>
   <button type="button" id="f-delete" class="danger">삭제</button>
 </form>
 
@@ -72,6 +76,15 @@
   <header><button class="back">‹ 뒤로</button><h1 id="list-title"></h1></header>
   <p class="big" id="list-total"></p>
   <div id="records" class="rows"></div>
+</section>
+
+<section id="year" hidden>
+  <header><button class="back">‹ 뒤로</button><h1 id="year-title"></h1><button id="year-prev" aria-label="이전 해">‹</button><button id="year-next" aria-label="다음 해">›</button></header>
+  <table>
+    <thead><tr><th>달</th><th>매출</th><th>순수익</th><th>저축</th><th>남은 돈</th></tr></thead>
+    <tbody id="year-rows"></tbody>
+  </table>
+  <p>달을 누르면 그달의 요약을 볼 수 있습니다. 매출을 적지 않은 달은 순수익과 남은 돈을 비워 두고 합계에서도 뺍니다.</p>
 </section>
 
 <section id="repeats" hidden>

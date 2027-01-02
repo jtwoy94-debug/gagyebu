@@ -116,4 +116,27 @@ function removedWith(categories, old) {
   return all.filter((c) => c === old || (c.parent && findCategory(all, c.parent, c.kind) === old));
 }
 
-if (typeof module !== 'undefined') module.exports = { KINDS, summarize, parseAmount, applyRepeats, newId, nextMonth, findCategory, saveCategory, removedWith, plannedRecords, saveRepeat };
+// 전에 적은 내용 중 text가 들어간 것을 최근 것부터 다섯 개까지. 같은 내용은 가장 최근 기록 하나만 준다
+function suggest(records, text, today) {
+  const plain = (s) => s.replace(/\s/g, '').toLowerCase();
+  const key = plain(text);
+  const latest = new Map();
+  if (key) for (const r of records) {
+    if (r.date <= today && plain(r.memo).includes(key) && !(latest.get(r.memo)?.date > r.date)) latest.set(r.memo, r);
+  }
+  return [...latest.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+}
+
+// 한 해의 달별 합계. 매출이 없는 달의 순수익과 남은 돈은 null, 오지 않은 달은 값이 없다. 합계에서도 뺀다
+function summarizeYear(records, year, thisMonth) {
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const month = `${year}-${String(i + 1).padStart(2, '0')}`;
+    if (month > thisMonth) return { month };
+    const t = summarize(records, month);
+    return { month, sales: t.sales, profit: t.sales ? t.profit : null, saving: t.saving, left: t.sales ? t.left : null };
+  });
+  const sum = (k) => months.reduce((a, m) => (m[k] == null ? a : a + m[k]), null);
+  return { months, total: { sales: sum('sales'), profit: sum('profit'), saving: sum('saving'), left: sum('left') } };
+}
+
+if (typeof module !== 'undefined') module.exports = { KINDS, summarize, parseAmount, applyRepeats, newId, nextMonth, findCategory, saveCategory, removedWith, plannedRecords, saveRepeat, suggest, summarizeYear };

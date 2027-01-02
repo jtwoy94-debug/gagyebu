@@ -15,6 +15,7 @@ let picked = null; // 달력에서 누른 날짜
 let editing = null; // 고치는 중인 기록 또는 반복. 반복에만 day가 있다
 let listKind = null;
 let pay = ''; // 직접 고른 결제수단. 구분을 오가도 기억한다
+let year = null; // 한 해 표에서 보는 해
 let repeatDay = null; // 반복 내역에서 고른 날짜. null이면 전체 목록
 let choices = []; // 칸으로 보여 줄 분류
 let chosen = null; // 입력 화면에서 고른 분류
@@ -37,7 +38,7 @@ function commit(next) {
 }
 
 function show(id) {
-  for (const v of ['home', 'form', 'list', 'repeats']) $('#' + v).hidden = v !== id;
+  for (const v of ['home', 'form', 'list', 'repeats', 'year']) $('#' + v).hidden = v !== id;
   window.scrollTo(0, 0);
 }
 
@@ -142,24 +143,66 @@ function drawPay() {
   $('#form').pay.value = pay === hidden ? '카드' : pay;
 }
 
-function openForm(record) {
+function openForm(record, date) {
   editing = record;
   const repeat = !!record?.day;
-  const r = record || { date: (tab === 'calendar' && selectedDay()) || today(), amount: '', kind: listKind || 'living', category: '', memo: '', pay: '카드' };
+  const r = record || { date: date || (tab === 'calendar' && selectedDay()) || today(), amount: '', kind: listKind || 'living', category: '', memo: '', pay: '카드' };
   $('#form-title').textContent = repeat ? '반복 수정' : record ? '수정' : '입력';
   setChoices(r.category, r.kind);
   $('#date-row').hidden = repeat;
   $('#day-row').hidden = $('#repeat-hint').hidden = !repeat;
   if (repeat) $('#f-day').value = r.day; else $('#f-date').value = r.date;
-  $('#f-amount').value = r.amount;
+  $('#f-amount').value = withCommas(String(r.amount));
   $('#form').kind.value = r.kind;
   pay = r.pay;
   drawPay();
   $('#f-memo').value = r.memo;
   $('#f-repeat').checked = false;
   $('#repeat-row').hidden = !!record;
+  $('#f-more').hidden = !!record;
   $('#f-delete').hidden = !record || repeat;
+  $('#saved').textContent = '';
+  $('#suggest').hidden = true;
   show('form');
+}
+
+const withCommas = (digits) => digits.replace(/\B(?=(\d{3})+$)/g, ',');
+
+// 치는 동안 쉼표를 넣고, 커서는 오른쪽에 남은 숫자 개수로 제자리를 찾는다
+function formatAmount() {
+  const box = $('#f-amount');
+  const digits = box.value.replace(/[,\s]/g, '');
+  if (/\D/.test(digits)) return; // 숫자가 아니면 그대로 두고 저장할 때 알린다
+  let right = box.value.slice(box.selectionStart).replace(/[,\s]/g, '').length;
+  box.value = withCommas(digits);
+  let at = box.value.length;
+  while (right) if (box.value[--at] !== ',') right--;
+  if (box.value[at - 1] === ',') at--; // 쉼표 앞에 두어야 지우기가 숫자를 지운다
+  box.setSelectionRange(at, at);
+}
+
+// 새로 적을 때만 전에 적은 내용을 추천한다
+function drawSuggest() {
+  const found = editing ? [] : suggest(data.records, $('#f-memo').value, today());
+  $('#suggest').hidden = !found.length;
+  $('#suggest').replaceChildren(...found.map((r) => {
+    const text = el('span', r.memo);
+    text.append(el('small', r.category || '(없음)'));
+    const button = el('button', undefined, { type: 'button', onclick: () => useSuggestion(r) });
+    button.append(text, el('small', `지난번 ${won(r.amount)}`));
+    return button;
+  }));
+}
+
+// 금액은 지난번과 다를 때가 많아 채우지 않는다
+function useSuggestion(r) {
+  $('#f-memo').value = r.memo;
+  $('#form').kind.value = r.kind;
+  setChoices(r.category, r.kind);
+  pay = r.pay;
+  drawPay();
+  $('#suggest').hidden = true;
+  $($('#f-amount').value ? '#f-category' : '#f-amount').focus({ preventScroll: true });
 }
 
 // 목록에 없는 분류(지운 상위 분류, 옛 기록의 분류)도 칸으로 보여 준다
@@ -302,6 +345,26 @@ function openList(kind, keepOpen) {
     return details;
   }));
   show('list');
+}
+
+function drawYear() {
+  const { months, total } = summarizeYear(data.records, year, today().slice(0, 7));
+  const row = (head, t) => {
+    const tr = el('tr');
+    const th = el('th');
+    th.append(head);
+    tr.append(th, ...['sales', 'profit', 'saving', 'left'].map((k) => el('td', t[k] === undefined ? '' : t[k] === null ? '–' : won(t[k]))));
+    return tr;
+  };
+  $('#year-title').textContent = `${year}년`;
+  const sum = row('합계', total);
+  sum.className = 'total';
+  $('#year-rows').replaceChildren(...months.map((t) => {
+    const tr = row(el('button', `${Number(t.month.slice(5))}월`, { type: 'button' }), t);
+    tr.onclick = () => { month = t.month; tab = 'summary'; home(); };
+    return tr;
+  }), sum);
+  show('year');
 }
 
 function openRepeats(all) {
@@ -449,6 +512,8 @@ $('#cat-form').onsubmit = (e) => {
   target = null;
   drawPicker(saved);
 };
+$('#f-amount').oninput = formatAmount;
+$('#f-memo').oninput = drawSuggest;
 $('#f-kind').onchange = drawPay;
 $('#f-pay').onchange = () => { pay = $('#form').pay.value; };
 
@@ -478,7 +543,10 @@ $('#form').onsubmit = (e) => {
   }
   if (!commit({ ...data, records, repeats })) return;
   catchUp();
-  back();
+  if (e.submitter?.id !== 'f-more') return back();
+  openForm(null, date);
+  $('#saved').textContent = `저장했습니다: ${fields.memo || fields.category || KINDS[fields.kind]} ${won(amount)}`;
+  $('#f-amount').focus({ preventScroll: true });
 };
 
 $('#f-delete').onclick = () => {
@@ -533,6 +601,8 @@ async function importFile(input) {
 $('#import').onchange = (e) => importFile(e.target);
 for (const t of ['calendar', 'summary']) $('#tab-' + t).onclick = () => { tab = t; home(); };
 $('#add').onclick = () => openForm(null);
+$('#show-year').onclick = () => { year = month.slice(0, 4); drawYear(); };
+for (const [id, step] of [['prev', -1], ['next', 1]]) $('#year-' + id).onclick = () => { year = String(Number(year) + step); drawYear(); };
 $('#show-repeats').onclick = () => openRepeats(false);
 $('#repeat-all').onclick = () => openRepeats(repeatDay !== null);
 for (const b of document.querySelectorAll('[data-kind]')) b.onclick = () => openList(b.dataset.kind);
